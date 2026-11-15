@@ -28,7 +28,7 @@
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Microsoft YaHei", sans-serif;
         }
 
-        /* ================= 深色/浅色模式变量 (提取自主页) ================= */
+        /* ================= 深色/浅色模式变量 ================= */
         :root, [data-theme="dark"] {
             --bg-base: #06090f;
             --card-bg: #0b1018;
@@ -279,7 +279,6 @@
             color: var(--accent);
         }
 
-        /* 动画 */
         @keyframes cardEnter {
             to { opacity: 1; transform: translateY(0); }
         }
@@ -325,13 +324,8 @@
 
     <script>
         // ================= 配置区 =================
-        // 1. 这里已修正为正确的域名（结尾不要带斜杠）
         const NEW_DOMAIN = "https://taxvz.ccwu.cc"; 
-        
-        // 2. 是否保留原路径？（如果旧站有 /about，新站也有 /about，选 true）
         const KEEP_PATH = true; 
-        
-        // 3. 倒计时时间（秒）
         const COUNTDOWN_TIME = 3;
         // =========================================
 
@@ -340,7 +334,6 @@
         if (KEEP_PATH) {
             const path = window.location.pathname;
             const search = window.location.search;
-            // 防止根路径重复拼接斜杠
             targetUrl = NEW_DOMAIN + (path === '/' ? '' : path) + search;
         }
 
@@ -366,20 +359,60 @@
         let timeLeft = COUNTDOWN_TIME;
         let timer = null;
 
-        // 初始化语言（根据时区或浏览器语言自动判断）
-        if (typeof Intl !== 'undefined' && Intl.DateTimeFormat) {
-            const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-            const cnTzs = ['Asia/Shanghai', 'Asia/Chongqing', 'Asia/Harbin', 'Asia/Urumqi', 'Asia/Hong_Kong', 'Asia/Macau', 'Asia/Taipei'];
-            if (cnTzs.includes(tz) || (navigator.language && navigator.language.startsWith('zh'))) {
-                currentLang = 'zh';
-            } else {
-                currentLang = 'en';
+        // ================= 1. 自动判断语言（优先级：缓存 > 系统语言 > 系统时区） =================
+        function initLang() {
+            try {
+                let savedLang = localStorage.getItem('lang');
+                if (savedLang && i18n[savedLang]) {
+                    currentLang = savedLang;
+                    return;
+                }
+
+                // 如果无缓存，开始自动判断
+                const sysLang = (navigator.language || navigator.userLanguage || '').toLowerCase();
+                
+                // 优先级 1：系统默认语言（如果明确是中文或英文）
+                if (sysLang.startsWith('zh')) {
+                    currentLang = 'zh';
+                    return;
+                } else if (sysLang.startsWith('en')) {
+                    currentLang = 'en';
+                    return;
+                }
+
+                // 优先级 2：如果系统语言不是中英文（如日语、法语），则根据系统时区判断
+                if (typeof Intl !== 'undefined' && Intl.DateTimeFormat) {
+                    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+                    const cnTzs = ['Asia/Shanghai', 'Asia/Chongqing', 'Asia/Harbin', 'Asia/Urumqi', 'Asia/Hong_Kong', 'Asia/Macau', 'Asia/Taipei'];
+                    if (cnTzs.includes(tz)) {
+                        currentLang = 'zh';
+                    } else {
+                        currentLang = 'en';
+                    }
+                } else {
+                    currentLang = 'en'; // 终极兜底
+                }
+            } catch(e) {
+                currentLang = 'zh'; // 发生异常时默认中文
             }
-        } else {
-            currentLang = (navigator.language && navigator.language.startsWith('zh')) ? 'zh' : 'en';
         }
 
-        // 更新页面文本
+        // ================= 2. 自动判断主题（优先级：缓存 > 系统主题） =================
+        function initTheme() {
+            try {
+                let currentTheme = localStorage.getItem('theme');
+                if (!currentTheme) {
+                    // 如果没有缓存，完全跟随系统
+                    currentTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+                }
+                document.documentElement.setAttribute('data-theme', currentTheme);
+                updateThemeIcon(currentTheme);
+            } catch(e) {
+                document.documentElement.setAttribute('data-theme', 'dark');
+            }
+        }
+
+        // ================= UI 更新逻辑 =================
         function updateText() {
             const dict = i18n[currentLang];
             document.title = dict.title + " - TAXVZ";
@@ -388,36 +421,12 @@
             document.getElementById('btn-text').innerText = dict.btnJump;
             document.getElementById('fallback-text').innerText = dict.fallback;
             document.getElementById('lang-btn').innerText = dict.langBtn;
-            
-            // 绑定按钮链接
             document.getElementById('jump-btn').href = targetUrl;
-        }
-
-        // 切换语言
-        function toggleLang() {
-            currentLang = currentLang === 'zh' ? 'en' : 'zh';
             document.documentElement.lang = currentLang === 'zh' ? 'zh-CN' : 'en';
-            updateText();
         }
 
-        // 启动倒计时
-        function startCountdown() {
-            timer = setInterval(() => {
-                timeLeft--;
-                if (timeLeft <= 0) {
-                    clearInterval(timer);
-                    window.location.replace(targetUrl);
-                } else {
-                    updateText();
-                }
-            }, 1000);
-        }
-
-        // ================= 1. 主题切换逻辑 (提取自主页) =================
-        const themeToggleBtn = document.getElementById('theme-toggle');
-        const themeIcon = document.getElementById('theme-icon');
-        
         function updateThemeIcon(theme) {
+            const themeIcon = document.getElementById('theme-icon');
             if (theme === 'dark') {
                 themeIcon.innerHTML = '<circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>';
             } else {
@@ -425,26 +434,40 @@
             }
         }
 
-        try {
-            let currentTheme = localStorage.getItem('theme');
-            if (!currentTheme) {
-                currentTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-            }
-            document.documentElement.setAttribute('data-theme', currentTheme);
-            updateThemeIcon(currentTheme);
-        } catch(e) {
-            document.documentElement.setAttribute('data-theme', 'dark');
+        // ================= 事件绑定 =================
+        function toggleLang() {
+            currentLang = currentLang === 'zh' ? 'en' : 'zh';
+            try { localStorage.setItem('lang', currentLang); } catch(e) {}
+            updateText();
         }
 
-        themeToggleBtn.addEventListener('click', () => {
+        document.getElementById('theme-toggle').addEventListener('click', () => {
             const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
             const newTheme = isDark ? 'light' : 'dark';
             document.documentElement.setAttribute('data-theme', newTheme);
-            localStorage.setItem('theme', newTheme);
+            try { localStorage.setItem('theme', newTheme); } catch(e) {}
             updateThemeIcon(newTheme);
         });
 
-        // 页面加载完成后执行
+        function startCountdown() {
+            timer = setInterval(() => {
+                timeLeft--;
+                if (timeLeft <= 0) {
+                    clearInterval(timer);
+                    window.location.replace(targetUrl);
+                } else {
+                    // 只更新倒计时数字，防止整个 innerHTML 重新渲染导致闪烁
+                    const countdownEl = document.getElementById('countdown-text');
+                    if (countdownEl) countdownEl.innerText = timeLeft;
+                }
+            }, 1000);
+        }
+
+        // ================= 初始化执行 =================
+        // 立即执行环境判断，防止页面闪烁
+        initLang();
+        initTheme();
+        
         window.onload = () => {
             updateText();
             startCountdown();
